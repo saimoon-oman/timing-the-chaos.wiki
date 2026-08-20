@@ -22,9 +22,7 @@ speed loss, and time-to-collision (TTC) safety violations.
 | `experiments/` | Full experimental campaign runner + configuration definitions |
 | `analysis/` | 10 analysis scripts + all figures (statistics, TTC, defenses, topologies) |
 | `defenses/` | Defense implementations: DTW detection, gap correction, delay estimator, median consensus |
-| `paper/` | Submission-ready LaTeX paper (11 pages, 28 references, 3 comparison tables, 6 figures — compiles clean) |
 | `presentation/` | Course presentation + full project documentation |
-| `wiki/` | This wiki (source) |
 
 ## Headline results
 
@@ -41,6 +39,5 @@ speed loss, and time-to-collision (TTC) safety violations.
 - [Experiments](Experiments) — campaign design and reproducibility
 - [Results](Results) — the full result tables
 - [Defenses](Defenses) — how the defense stack works and its metrics
-- [Paper Summary](Paper-Summary) — paper structure and status
 
 *Course project, CSE 6207 — Advanced Dependable and Fault-Tolerant Computer Systems, BUET MSc, 2026.*

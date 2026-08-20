@@ -4,7 +4,6 @@
 
 - **JDK 21+** (Eclipse Adoptium Temurin recommended)
 - **Python 3.10+** with `numpy`, `scipy`, `pandas`, `matplotlib`, `seaborn`
-- **LaTeX distribution** (only if you want to compile the paper)
 
 ## Build the simulator
 
@@ -60,22 +59,10 @@ python analysis/notebooks/08_defense_eval.py --gapdir <run> --outdir analysis/fi
 python analysis/notebooks/09_tau_eval.py --gapdir <run> --outdir analysis/figures
 python analysis/notebooks/09_detector_metrics.py <run>
 
-# Paper figures (01/02) and topology comparison
+# Key figures (01/02) and topology comparison
 python analysis/notebooks/01_gap_error_analysis.py --results <run>/results_summary.csv --outdir analysis/figures
 python analysis/notebooks/04_topology_sensitivity.py ...
 ```
-
-## Compile the paper
-
-```bash
-cd paper
-pdflatex main
-bibtex main
-pdflatex main
-pdflatex main
-```
-
-Expected: **11 pages, no overfull boxes, no undefined references**.
 
 ## Switch topology
 

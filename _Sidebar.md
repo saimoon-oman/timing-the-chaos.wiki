@@ -7,4 +7,3 @@
 - [Experiments](Experiments)
 - [Results](Results)
 - [Defenses](Defenses)
-- [Paper Summary](Paper-Summary)
