@@ -59,10 +59,16 @@ python analysis/notebooks/08_defense_eval.py --gapdir <run> --outdir analysis/fi
 python analysis/notebooks/09_tau_eval.py --gapdir <run> --outdir analysis/figures
 python analysis/notebooks/09_detector_metrics.py <run>
 
-# Key figures (01/02) and topology comparison
+# Paper figures (01/02) and topology comparison
 python analysis/notebooks/01_gap_error_analysis.py --results <run>/results_summary.csv --outdir analysis/figures
 python analysis/notebooks/04_topology_sensitivity.py ...
 ```
+
+## The paper
+
+The 12-page TDSC manuscript + supplementary material are published as a
+[GitHub Release](https://github.com/saimoon-oman/timing-the-chaos/releases).
+Manuscript sources are local-only and not tracked in this repository.
 
 ## Switch topology
 

@@ -2,65 +2,76 @@
 
 ## Campaign design
 
-The full campaign (`experiments/run_sequential.py`) executes, per topology:
+The full campaign (`experiments/campaign.py`) crosses the attack against
+traffic conditions in **blocks**, each isolating one question — **8,100 runs**
+in total. See [Experimental Design](Experimental-Design) for the rationale and
+the per-block run counts.
 
-- **Mode `full`**: 6 attack scenarios × (baseline + 8 delay configurations) ×
-  **2 repetitions** → **132 runs** per topology (120 s simulated time each),
-  with each configuration identified by `config_id` and a fixed `random_seed`.
-- **Mode `long`**: 30-minute (1800 s) runs across the delay sweep (1–10 s) +
-  baseline → **10 runs** per topology, for long-horizon effects.
+```bash
+python experiments/campaign.py --label v4 --workers 3   # ~5 h on 2 cores
+python experiments/campaign.py --dry-run                # print design + counts only
+python experiments/campaign.py --blocks volume,mix      # a subset of blocks
+```
 
-Run A (`run_20260808_090908_sll_ttc`): 132/132 completed, 0 failures.
-Run B (`run_20260808_091857_sll_long1800`): 10/10 completed.
+The runner is **resumable**: every configuration is keyed by a SHA-1 hash of
+its full parameter set, so completed keys are skipped on rerun. A lockfile
+(`results/<label>/campaign.lock`) refuses a second concurrent campaign, and
+every run asserts trace integrity (parsed rows equal simulator-reported rows).
 
-### Why 132 runs?
+A **330-run replication in SUMO** (`sumo_experiments/`) reproduces the sign,
+ordering, and leader-speed collapse (R² = 0.996).
 
-Per topology, the campaign executes **132 runs across 47 configurations**:
-6 attack scenarios × delay sweep (0.5–10 s) × 2 repetitions, plus
-2 baseline (no-attack) runs — each with 120 s simulated time and a fixed
-deterministic `random_seed` per configuration.
+### Earlier single-topology runner
 
-### ANOVA results (Shahbagh, |gap error|)
-
-- **Scenario effect:** F = 44.4, p < 1e-6 — scenario differences are highly
-  significant.
-- **Delay effect:** F = 15.8, p < 1e-4.
-
-## Reproducibility
+`experiments/run_sequential.py` (with `experiments/configs/`) runs
+per-topology sweeps — 6 attack scenarios × delay configurations × repetitions
+(120 s runs) plus 30-minute long runs — writing `results_summary.csv` per
+timestamped folder under `experiments/results/`. It remains available for
+quick single-topology checks:
 
 ```bash
 python experiments/run_sequential.py --mode full --reps 2 --label my_run
 ```
 
-- Deterministic seeds; results are written under
-  `experiments/results/run_<timestamp>_<label>/`.
-- Each run's `results_summary.csv` row records: `config_id`, `attack_scenario`,
-  `error_mode`, `delay_mean`, `random_seed`, `repetition`, speeds (avg,
-  motorized, non-motorized), waiting times, `gap_error_count`,
-  `gap_error_max`, `gap_error_mean_abs`, `collision_count`, `accident_count`,
-  `elapsed_seconds`, `status`.
-- Timeout per run: `max(300 s, 0.4 × simulation_end + 120 s)` — required
-  because 1800 s runs take up to 312 s of wall time.
+## Measurement protocol
+
+- Each run simulates **300 s**; the first **60 s** are discarded as network
+  loading warm-up.
+- Every attacked cell is compared against a **matched** no-attack baseline at
+  the same topology, volume, mix, and horizon.
+- Per-step time-to-collision is computed for every close-following pair from
+  **both** the true and the perceived gap.
+- The detector's radar channel is the minimum of N = 3 Gaussian readings
+  (σ = 0.3 m); thresholds are calibrated on **unattacked baseline runs alone**.
+- All defence statistics are **causal** (per vehicle, present/past data only).
+- Speed comparisons use Welch two-sample tests over **run-level means**.
 
 ## Data analysis pipeline (`analysis/notebooks/`)
 
 | # | Script | Question it answers |
 |---|--------|---------------------|
-| 01 | `gap_error_analysis.py` | How does gap error grow with delay? Scenario means, paper Fig. |
-| 02 | `delay_impact.py` | Delay → speed/waiting-time regressions |
-| 03 | `defense_comparison.py` | Defense vs baseline gap error |
-| 04 | `topology_sensitivity.py` | Cross-topology comparison (3 topologies) |
-| 05 | `cf_model_interaction.py` | Car-following interaction depth |
-| 06 | `baseline_comparison.py` | Attack vs no-attack behavior |
-| 07 | `statistics.py` | ANOVA + Tukey HSD on gap error and delay |
-| 08 | `defense_eval.py` | Defense gain per scenario (median/vcomp) |
-| 09 | `detector_metrics.py` | TPR @ 0% FPR for the DTW detector |
-| 09 | `tau_eval.py` | Delay-estimator accuracy (τ̂ vs true τ) |
-| 10 | `threat_model_figure.py` | Reproduce the TikZ threat-model figure |
+| 01 | `01_gap_error_analysis.py` | Gap error vs delay; scenario means |
+| 02 | `02_delay_impact.py` | Delay → speed/waiting-time regressions |
+| 03 | `03_defense_comparison.py` | Defence vs baseline gap error |
+| 04 | `04_topology_sensitivity.py` | Cross-topology comparison |
+| 05 | `05_cf_model_interaction.py` | Car-following interaction depth |
+| 06 | `06_baseline_comparison.py` | Attack vs no-attack behaviour |
+| 07 | `07_statistics.py` | ANOVA + Tukey HSD |
+| 08 | `08_defense_eval.py` | Defence gain per scenario |
+| 09 | `09_tau_eval.py` / `09_detector_metrics.py` | Estimator accuracy (τ̂ vs true τ); detector TPR/FPR |
+| 10 | `10_threat_model_figure.py` | Threat-model figure |
+| 11 | `11_detector_eval.py` | Detector evaluation |
+| 12–13 | `12_defense_stack.py` / `13_defense_figures.py` | Defence stack + figures |
+| 14 | `14_sumo_compare.py` | SUMO cross-validation comparison |
+
+Figures land in `analysis/figures/`.
 
 ## Key statistical results
 
-- **ANOVA** on |gap error| — scenario: F = 44.4, p < 1e-6; delay: F = 15.8,
-  p < 1e-4 (verified against results_summary.csv).
-- Gap-error distributions confirm **negative-mean error** (perceived gap < true
-  gap) with a heavy tail on the dangerous positive side.
+- Reference cell (Shahbagh, 3 s persistent delay): mean |ε| = **11.29 m**
+  (22.6 strips); perceived vs true TTC<2 s: **20.0% vs 8.6%**.
+- Volume × mix interaction is **not significant** (F = 1.20, p = 0.29) — two
+  factors feeding one mediator (leader speed, r = 0.9984).
+- Convergence block: an effect that returned p = 0.38 at two replicates
+  resolves at **p < 10⁻³²**, Cohen's d = 4.75, at forty replicates.
+- Defence verification: **23 of 23** independent recomputation checks pass.

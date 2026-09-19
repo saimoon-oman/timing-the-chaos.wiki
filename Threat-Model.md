@@ -1,69 +1,75 @@
 # Threat Model
 
-## System under attack
+## Adversary position
 
-- **Vehicles** broadcast position updates over a **V2V channel** (IEEE 802.11p/DSRC or C-V2X).
-- **Sensors**: the *leader* relies on GPS/position updates; the *follower* also has a **radar** (line-of-sight) channel.
-- **Attack surface**: the V2V channel only. The attacker has **network-level access** — it can *delay*, *drop*, or *jitter* position updates. The radar channel stays fresh (cannot be tampered with remotely).
+The adversary occupies the vehicle-to-vehicle communication path. Three
+deployment routes give this position, all documented capabilities in the C-ITS
+threat literature:
 
-## The core effect
+- a compromised or rogue **roadside unit** relaying safety messages;
+- a **store-and-forward relay** inserted into the IEEE 802.11p/DSRC or C-V2X
+  channel;
+- **malware or an aftermarket telematics device** intercepting messages between
+  the radio stack and the perception module.
 
-The follower acts on a stale leader position. If the leader is at true position
-$x(t)$ but the follower receives $x(t - \tau)$, the **perceived gap error** is
+## Capabilities
 
-$$\varepsilon(t) \approx -v_{\text{leader}}(t) \cdot \tau$$
+For a chosen victim and time window the adversary can:
 
-i.e., a *negative* error proportional to the leader's speed times the delay:
-the follower thinks the gap is **smaller** than it is and brakes prematurely.
-With positive errors (e.g., a delayed *away*-moving leader), the follower
-believes the gap is larger than reality — a **dangerous** direction.
+- **delay** a position update by holding it `τ` seconds before delivery;
+- **drop** an update, so the receiver keeps using the most recent value it holds;
+- **jitter** delivery, perturbing the receiver's estimate about its true value;
+- **target selectively**, restricting the attack to particular strips or to a
+  time window.
 
-### Amplification by strip quantization
+## Limitations — and why each one matters
 
-The road is discretized into **0.5 m strips**. A perceived gap error of
-16.9 m (10 s delay) spans **~34 strips**, versus a road width of only ~4.8
-lanes-equivalents — the error dwarfs the lateral maneuvering space and forces
-the follower into the adjacent strip, cascading into braking.
+**No physical influence.** The world evolves exactly as it would without the
+attack; only the follower's picture of it is stale. This makes the attack
+invisible to any monitor watching the road rather than the perception stack.
 
-## Propagation chain
+**No content modification.** Every coordinate delivered was genuinely occupied
+by the sender at the timestamp it carries, so authentication, signature checking
+and plausibility filters all pass unchanged.
 
-```
-stale position x(t-τ)  →  gap error ε(t)  →  strip quantization (~7×)
-  →  Gipps car-following model  →  braking / speed loss  →  TTC safety bias
-```
+**No access to the radar channel.** The adversary cannot reach the victim's
+forward radar, so the attack compromises one of two perception channels and the
+surviving channel exposes it. **This assumption is load-bearing for the entire
+defence** and is stated as a limitation, not a convenience.
 
-## Six attack scenarios
+**No control of the traffic state.** Demand level and fleet composition are set
+by the city and the time of day. An adversary who cannot select them is exposed
+to all of them — and so is a defender. This is why the evaluation sweeps them.
 
-| ID | Scenario | Description | Effect |
-|----|----------|-------------|--------|
-| 0 | **Persistent delay (PD)** | Constant 1–10 s delay on all updates | Linear gap error growth; largest impact |
-| 1 | **Intermittent faults (IF)** | 50% duty-cycle faults/omissions | Half-duty impact; still significant |
-| 2 | **Single-shot (SS)** | One delayed update then resync | Transient; recovery matters |
-| 3 | **Jitter-only (JO)** | Timing jitter, no bias | Small mean error; detector shows weakest TPR |
-| 4 | **Packet drop (PDr)** | 25% of updates dropped | Stale-gap persistence; similar to small delay |
-| 5 | **Joint multi-sensor (JM)** | Combined delay + jitter across sensors | Worst-case realism; matches persistent-delay order |
+## Why the deployed standards do not close the gap
 
-## Implementation (FT_METHOD 4)
+The natural objection is that C-ITS security stacks already reject stale
+messages. They do not, for three reasons.
 
-DhakaSim parameter file (`dhakasim/input/parameter.txt`):
+**The tolerance is not standardised.** IEEE 1609.2 clause 5.2.4.2.2 declares a
+signed PDU invalid when local receive time minus its `generationTime` exceeds
+`V`, "the validity period associated with PDUs of the same type" — but `V` is
+explicitly SDEE-specific and is not fixed by the standard. Replay detection
+inherits the same window.
 
-```
-ErrorMode On
-FTMethod 4
-AttackScenario <0..5>
-DelayMean <seconds>
-```
+**Any plausible tolerance is already too wide.** Holding perceived-gap error to
+one strip requires a staleness bound of roughly 147 ms at our measured mean
+leader speed. A receiver accepting anything within the 1 s CAM generation bound
+— generous by lane-based standards — leaves an order of magnitude of exploitable
+room.
 
-The attack is applied at the **network layer** of the simulation: the leader's
-update arrives at the follower with a manipulated timestamp, and the follower's
-sensor-fusion produces the corrupted perceived gap.
+**Dropping defeats freshness by construction.** A freshness check can only
+reject a message that arrives. When the adversary drops an update, the receiver
+holds the last value it got, which was fresh on arrival, and staleness grows
+silently. Mitigating drop requires a receiver-side **age-of-information** state
+that C-ITS stacks do not maintain.
 
-## TTC under attack
+## Ethical considerations
 
-The **true TTC** (computed on real positions) and the **perceived TTC**
-(computed on stale positions) diverge: perceived TTC is on average
-**3.4 s lower** at Shahbagh (pessimistic bias), and the *perceived*
-TTC < 2 s violation rate grows from 11.6% (baseline) to 18.5% under persistent
-delay — even though the *true* safety situation is unchanged. The gap
-*overestimation* (perceived > true) rate is ~9.3% across topologies and
-configurations.
+This study involves no human subjects, no personal data and no live vehicular
+network; all attacks execute against a microsimulator on isolated hardware. The
+weakness is an under-specification in published standards rather than a defect
+in any vendor's product, so there is no single party to whom coordinated
+disclosure applies. We state the gap, quantify its consequence, and supply a
+countermeasure that needs no message-format change, no new hardware and no
+infrastructure trust.
